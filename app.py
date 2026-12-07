@@ -65,7 +65,7 @@ def region_cfg(key):
         return dict(key="india", name="All-India", target="India_Rain_Pct", deficit="India_Deficient", line=90.0,
                     unit="% of long period average (LPA = 868.6 mm)")
     return dict(key="sik", name="South Interior Karnataka", target="SIK_Rain_Pct", deficit="SIK_Deficient", line=80.0,
-                unit="% of normal (678.4 mm)")
+                unit="% of normal")
 
 
 def category(p, key):
@@ -98,6 +98,16 @@ def kpi(col, label, value, delta=None, delta_color=None, help=None):
         col.metric(label, value, delta, delta_color="off", delta_arrow="off", help=help, border=True)
     except TypeError:  # older Streamlit
         col.metric(label, value, delta, delta_color="off", help=help)
+
+
+SIK_WARNING = ("**South Interior Karnataka: the model has no proven skill here.** In leave-one-year-out testing, no model beats "
+               "simply saying 'normal' for this region — end-of-May ocean signals do not reliably predict its June–September rain. "
+               "Treat the Karnataka numbers as an experiment, not a forecast.")
+
+
+def sik_warning(c):
+    if c["key"] == "sik":
+        st.warning(SIK_WARNING, icon="⚠️")
 
 
 def section(n, title):
@@ -164,6 +174,8 @@ def page_home():
     for col, (i, (t, p)) in zip(cols, enumerate(steps, 1)):
         col.markdown(f'<div class="card"><h4><span class="stepnum">{i}</span>{t}</h4><p>{p}</p></div>', unsafe_allow_html=True)
 
+    if "sik" in RES:
+        st.caption("Use the **Region** switch in the sidebar to repeat every test for South Interior Karnataka — a much harder region to forecast.")
     st.subheader("Explore the project")
     links = [(page_database, "Every data source, with links and downloads"),
              (page_explorer, "Filter and chart all 76 monsoons"),
@@ -200,9 +212,9 @@ def page_database():
         ["Southern Oscillation Index (SOI), monthly", "NOAA CPC (via PSL)", "1951–2026", "Model inputs (air pressure)",
          "https://psl.noaa.gov/data/correlation/soi.data"],
     ] + ([
-        ["South Interior Karnataka sub-division rainfall, monthly (mm)", "IMD via data.gov.in", "1951–2017", "Karnataka target",
+        ["South Interior Karnataka sub-division rainfall, monthly (mm); % of this series' 1971–2017 average (726.4 mm)", "IMD via data.gov.in", "1951–2017", "Karnataka target",
          "https://data.gov.in/resource/sub-divisional-monthly-rainfall-1901-2017"],
-        ["South Interior Karnataka season totals (mm), yearly reports", "IMD Chennai", "2018–2025", "Karnataka target",
+        ["South Interior Karnataka season totals (mm), yearly reports; % of IMD normal 678.4 mm", "IMD Chennai", "2018–2025", "Karnataka target",
          "https://mausam.imd.gov.in/chennai/mcdata/sw_monsoon_2025.pdf"],
         ["South Interior Karnataka 2026: 432.9 mm vs normal 678.4 mm (−36%)", "IMD (reported by News Karnataka)", "2026", "Karnataka target",
          "https://newskarnataka.com/bengaluru/karnataka-monsoon-2026-rainfall-deficit-hits-32/21102026/"],
@@ -251,7 +263,8 @@ def page_database():
              ["ONI_JAS / ENSO_During_Monsoon", "Jul–Sep ONI and El Niño/Neutral/La Niña label", "°C", "Labels only"],
              ["IOD_Phase_May", "Positive / Neutral / Negative IOD in May (±0.4 °C)", "–", "Labels only"]]
     if "sik" in RES:
-        rows += [["SIK_Rain_mm / SIK_Rain_Pct", "South Interior Karnataka Jun–Sep rainfall; % of IMD normal 678.4 mm", "mm / %", "Karnataka target"],
+        rows += [["SIK_Rain_mm / SIK_Rain_Pct", "South Interior Karnataka Jun–Sep rainfall; % of its source's normal", "mm / %", "Karnataka target"],
+                 ["SIK_Normal_mm / SIK_Source", "Normal used for that year (726.4 mm for the 1951–2017 file, 678.4 mm for IMD reports) and its source", "mm", "Karnataka target"],
                  ["SIK_Deficient", "1 if 20% or more below normal (IMD sub-division rule)", "–", "Evaluation"]]
     st.dataframe(pd.DataFrame(rows, columns=["Column", "Meaning", "Unit", "Role"]), hide_index=True, width="stretch")
 
@@ -264,6 +277,8 @@ def page_database():
               "Months are never interpolated or blended: each input is a real monthly or 3-monthly value."]
     if "sik" in RES:
         checks.append("Karnataka 2018–2026: actual ÷ normal reproduces the departure printed in every IMD report.")
+        checks.append("Karnataka 1951–2017 comes from a different IMD station network (average 726.4 mm in 1971–2017, vs IMD's current "
+                      "normal of 678.4 mm), so every year is expressed as % of its own source's normal — the same way IMD reports departures.")
     for ch in checks:
         st.markdown(f"✅ {ch}")
 
@@ -337,6 +352,7 @@ def page_algorithm():
     R = RES[c["key"]]
     fm = R["final_model"]
     st.title("🧮 Algorithm")
+    sik_warning(c)
     st.markdown(f"**Multi-ocean Ridge regression · trained on {fm['years'][0]}–{fm['years'][1]} ({fm['n']} monsoons) · deterministic.** "
                 f"Target: {c['name']} June–September rainfall, {c['unit']}.")
 
@@ -483,6 +499,7 @@ def page_whatif():
     c = region_cfg(st.session_state.region)
     mm = main_model(c["key"])
     st.title("🎛️ What-if Predictor")
+    sik_warning(c)
     st.markdown("Set the February–May ocean readings yourself and see what the model forecasts. Start from a real year or a scenario, then move the sliders.")
     opts = ["2026", "1997", "2015", "2009", "2002", "1988"] + [
         "Average year (all signals neutral)", "El Niño building fast (Pacific warming)", "La Niña building (Pacific cooling)",
@@ -556,6 +573,7 @@ def page_compare():
     c = region_cfg(st.session_state.region)
     R = RES[c["key"]]
     st.title("🏆 Model Comparison")
+    sik_warning(c)
     st.markdown(f"Six models, each tested **year by year on monsoons it never saw** (leave-one-year-out, {R['years'][0]}–{R['years'][-1]}). "
                 f"Target: {c['name']} rainfall.")
     sc = pd.DataFrame(R["scores"]).T
@@ -654,9 +672,10 @@ def page_compare():
 - **Using several ocean signals helps over the long record.** Ridge with Indian Ocean and air-pressure signals beats the El Niño-only model over 75 years, though not in the last 15.
 - **Risk is more useful than a single number.** When the model said "Elevated", droughts happened {R['reliability'][2]['Drought rate']} of the time, against about {R['base_rate']:.0f}% normally.
 - **2026, the true test:** Ridge forecast {f26['pred']}% (actual {f26['actual']}%), the closest of the six models.""" if c["key"] == "india" else f"""
-- **Over the full record:** {best} has the lowest leave-one-year-out error.
-- **Short 2011–2025 test:** {tsb} did best; with 15 years this ranking is noisy.
-- **Risk levels:** when the model said "Elevated", deficient seasons happened {R['reliability'][2]['Drought rate']} of the time, against about {R['base_rate']:.0f}% normally.""")
+- **No skill for this region.** {best} has the lowest leave-one-year-out error: none of the ocean-based models beats saying "normal" every year.
+- **Why?** South Interior Karnataka gets rain from both the monsoon and local systems, and its year-to-year swings (±18 points) are about twice as large as India's. End-of-May Pacific and Indian Ocean signals explain little of that.
+- **2026:** the model gave {f26['pred']}% with a {f26['risk']:.0f}% deficit risk ("{f26['level']}"); the real value was {f26['actual']}%. It sensed danger but badly underestimated the drought.
+- **Lesson for the project:** a model that works for all-India rainfall does not automatically work for one region. Regional forecasts need regional inputs (local winds, soil moisture, the Western Ghats).""")
 
 
 @st.cache_data(show_spinner="Computing SHAP values…")
@@ -683,6 +702,7 @@ def shap_for(key, year, which):
 def page_explain():
     c = region_cfg(st.session_state.region)
     st.title("🔍 Explain a Year (SHAP)")
+    sik_warning(c)
     st.markdown("**SHAP values** split a forecast into one push per ocean signal: *forecast = average year + Σ pushes*. "
                 "The model is retrained **without** the chosen year, so this is what it would really have said.")
     years = [int(y) for y in DF[(DF[c["target"]].notna()) | (DF.Year == 2026)].Year][::-1]

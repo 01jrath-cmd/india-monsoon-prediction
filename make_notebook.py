@@ -188,7 +188,23 @@ for ax, yr in zip(axes, [1997, 2026]):
     ax.set_xlabel("SHAP push on rainfall (% points)")
 plt.tight_layout(); plt.show()''')
 
-md("## Cell 8 — Save the dataset")
+md("""## Cell 8 — South Interior Karnataka (harder test)
+
+IMD sub-division rainfall: 1951–2017 from data.gov.in (as % of that series' 1971–2017 average), 2018–2026 from IMD's yearly reports (as % of IMD's 678.4 mm normal).""")
+
+code('''old = pd.read_csv(f"{REPO}/raw/imd_sik_1951_2017.csv")[["Year", "SIK_Rain_mm"]]
+old["SIK_Rain_Pct"] = 100 * old.SIK_Rain_mm / old.loc[old.Year.between(1971, 2017), "SIK_Rain_mm"].mean()
+new = pd.read_csv(f"{REPO}/raw/imd_sik_recent.csv")[["Year", "SIK_Rain_mm"]]
+new["SIK_Rain_Pct"] = 100 * new.SIK_Rain_mm / 678.4
+sik = df.merge(pd.concat([old, new]), on="Year")
+h = sik[sik.Year <= 2025].reset_index(drop=True)
+Xs, ys = h[FEATURES].values, h["SIK_Rain_Pct"].values
+p = np.array([ridge().fit(Xs[np.arange(len(ys)) != i], ys[np.arange(len(ys)) != i]).predict(Xs[i:i+1])[0] for i in range(len(ys))])
+print("Ridge RMSE:", round(np.sqrt(np.mean((ys - p) ** 2)), 2), "| 'always normal' RMSE:", round(np.sqrt(np.mean((ys - 100) ** 2)), 2))
+p26 = ridge().fit(Xs, ys).predict(sik.loc[sik.Year == 2026, FEATURES].values)[0]
+print(f"2026: forecast {p26:.1f}% vs actual {sik.loc[sik.Year == 2026, 'SIK_Rain_Pct'].iloc[0]:.1f}%  -> no skill for this region")''')
+
+md("## Cell 9 — Save the dataset")
 
 code('''df.to_csv("monsoon_dataset_1951_2026.csv", index=False)
 print("Saved monsoon_dataset_1951_2026.csv with", len(df), "rows")''')

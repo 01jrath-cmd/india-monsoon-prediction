@@ -56,11 +56,16 @@ def build():
     # South Interior Karnataka June-September rainfall (IMD subdivision series)
     old_path, new_path = f"{RAW}/imd_sik_1951_2017.csv", f"{RAW}/imd_sik_recent.csv"
     if os.path.exists(old_path) and os.path.exists(new_path):
-        old = pd.read_csv(old_path)[["Year", "SIK_Rain_mm"]].assign(SIK_Source="data.gov.in (IMD)")
-        new = pd.read_csv(new_path)[["Year", "SIK_Rain_mm"]].assign(SIK_Source="IMD season report")
+        # The two IMD sources use different station networks: the data.gov.in series averages ~726 mm in
+        # 1971-2017, IMD's current normal is 678.4 mm. Each year is expressed as % of its OWN source's normal,
+        # exactly like IMD's published departures, so the two parts are comparable.
+        old = pd.read_csv(old_path)[["Year", "SIK_Rain_mm"]]
+        old_normal = old.loc[old.Year.between(1971, 2017), "SIK_Rain_mm"].mean()
+        old = old.assign(SIK_Source="data.gov.in (IMD, 1901-2017 file)", SIK_Normal_mm=round(old_normal, 1))
+        new = pd.read_csv(new_path)[["Year", "SIK_Rain_mm"]].assign(SIK_Source="IMD season report", SIK_Normal_mm=SIK_NORMAL_MM)
         sik = pd.concat([old, new]).drop_duplicates("Year", keep="last")
         df = df.merge(sik, on="Year", how="left")
-        df["SIK_Rain_Pct"] = (100 * df["SIK_Rain_mm"] / SIK_NORMAL_MM).round(1)
+        df["SIK_Rain_Pct"] = (100 * df["SIK_Rain_mm"] / df["SIK_Normal_mm"]).round(1)
         df["SIK_Deficient"] = (df["SIK_Rain_Pct"] < SIK_DEFICIT_LINE).astype(int)
 
     # Labels for filtering and colouring only - never used as model inputs.
