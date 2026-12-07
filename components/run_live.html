@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --ink: #191919; --ink2: #5b6470; --line: #e3e8ef; --bg: #ffffff; --soft: #f4f7fb;
+    --wet: #257de0; --dry: #c93a3b; --hl: #fff5d6; --accent: #257de0;
+    --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --usual: #8c8c8c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Source Sans Pro", system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  select, button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid #c9d2de; background: #fff; }
+  button.go { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; cursor: pointer; }
+  button.go:disabled { opacity: .55; cursor: default; }
+  label.small { font-size: 13px; color: var(--ink2); }
+  .grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; }
+  .card h4 { margin: 0 0 8px; font-size: 14px; letter-spacing: .02em; color: var(--ink2); text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  th { font-weight: 600; color: var(--ink2); font-size: 12.5px; }
+  td.c { position: relative; min-width: 120px; }
+  .cbar { position: absolute; top: 7px; height: 12px; border-radius: 3px; transition: width .5s ease, left .5s ease; }
+  .cval { position: relative; z-index: 1; }
+  .dim { color: #b5bcc6; }
+  pre { margin: 0; font-size: 12.5px; line-height: 1.55; background: var(--soft); border-radius: 8px; padding: 10px; overflow-x: auto; }
+  pre span { display: block; padding: 0 4px; border-radius: 4px; transition: background .3s; }
+  pre span.on { background: var(--hl); outline: 1px solid #f2d27a; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 12px; }
+  .step { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--ink2); border: 1px solid var(--line); }
+  .step.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .step.done { background: #e6f0fc; color: #1757ac; border-color: #cfe1f8; }
+  .gauge { position: relative; height: 42px; margin: 18px 4px 26px; }
+  .zone { position: absolute; top: 12px; height: 18px; }
+  .tick { position: absolute; top: 32px; font-size: 11px; color: var(--ink2); transform: translateX(-50%); }
+  .needle { position: absolute; top: 2px; width: 3px; height: 38px; background: var(--ink); border-radius: 2px; transition: left 1.2s cubic-bezier(.2,.8,.2,1); }
+  .needle b { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 13px; white-space: nowrap; }
+  .actual { position: absolute; top: 8px; width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 9px solid var(--ink2); transform: translateX(-6px); display: none; }
+  .big { font-size: 30px; font-weight: 700; }
+  .muted { color: var(--ink2); font-size: 13px; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; color: #fff; }
+  .row { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  svg text { font-family: inherit; }
+  .explain { font-size: 13.5px; min-height: 38px; color: var(--ink); background: var(--soft); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <label class="small" for="year">Monsoon year</label>
+  <select id="year"></select>
+  <button class="go" id="go">▶ Run the algorithm</button>
+  <label class="small"><input type="checkbox" id="fast"> skip animation</label>
+</div>
+<div class="steps" id="steps"></div>
+<div class="explain" id="explain">Pick a year and press <b>Run</b>. Each step of the algorithm runs in order and the matching pseudocode line lights up.</div>
+
+<div class="grid">
+  <div class="card">
+    <h4>Inputs → standardise → weigh</h4>
+    <table id="tbl">
+      <thead><tr><th>Ocean signal (end of May)</th><th>x</th><th>z = (x − μ)/σ</th><th>β</th><th>β·z (rain push, % pts)</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div>
+    <div class="card" style="margin-bottom:14px">
+      <h4>Pseudocode</h4>
+      <pre id="code"></pre>
+    </div>
+    <div class="card">
+      <h4>Result</h4>
+      <div class="row"><div><div class="muted">Forecast rainfall</div><div class="big" id="pred">–</div></div>
+        <div><div class="muted">Drought risk</div><div class="big" id="risk">–</div></div>
+        <div><div class="muted">IMD category</div><div id="cat" style="margin-top:8px">–</div></div></div>
+      <div class="gauge" id="gauge"></div>
+      <svg id="bell" viewBox="0 0 360 110" width="100%" height="110"></svg>
+      <div class="muted" id="verdict"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const D = __DATA__;
+const F = D.features, N = F.length;
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 2) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+const sleep = ms => new Promise(r => setTimeout(r, $("fast").checked ? 0 : ms));
+
+// Normal CDF via erf (Abramowitz-Stegun 7.1.26)
+function erf(x) { const s = Math.sign(x); x = Math.abs(x);
+  const t = 1 / (1 + 0.3275911 * x);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return s * y; }
+const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
+
+function category(p) {
+  if (D.region === "sik") { const d = p - 100;
+    if (d <= -60) return ["Large deficient", "#8f1f20"]; if (d <= -20) return ["Deficient", "#c93a3b"];
+    if (d < 20) return ["Normal", "#7d7d7d"]; if (d < 60) return ["Excess", "#519ced"]; return ["Large excess", "#1757ac"]; }
+  if (p < 90) return ["Deficient", "#c93a3b"]; if (p < 96) return ["Below normal", "#d9726f"];
+  if (p <= 104) return ["Normal", "#7d7d7d"]; if (p <= 110) return ["Above normal", "#519ced"]; return ["Excess", "#1757ac"]; }
+function level(r) { for (const [u, n] of D.risk_levels) if (r < u) return n; return "High"; }
+const LEVEL_COLOR = { Low: "#0aac23", Usual: "#8c8c8c", Elevated: "#d28e05", High: "#dc3c3d" };
+
+const CODE = [
+  "function forecast(year):",
+  "  x ← ocean signals for year (Feb–May)       # step 1",
+  "  for each signal j:",
+  "    z[j] ← (x[j] − μ[j]) / σ[j]               # step 2",
+  "    push[j] ← β[j] × z[j]                     # step 3",
+  "  rain ← b + Σ push[j]                        # step 4",
+  `  risk ← Φ((${D.line} − rain) / s)               # step 5`,
+  "  category ← IMD rule(rain); level ← rule(risk) # step 6",
+  "  return rain, risk, category, level",
+];
+const STEP_LINES = { 1: [1], 2: [2, 3], 3: [2, 4], 4: [5], 5: [6], 6: [7, 8] };
+const STEP_NAMES = ["Read inputs", "Standardise", "Weigh", "Add up", "Drought risk", "Classify"];
+const STEP_TEXT = {
+  1: "Step 1 — read the 10 ocean signals for this year. All of them are known by the end of May, before the monsoon rain falls.",
+  2: "Step 2 — standardise each signal: how many standard deviations is it above (+) or below (−) its 1951–2025 average? This puts °C and SOI on the same scale.",
+  3: "Step 3 — multiply by the learned weight β. Blue bars push the forecast towards more rain, red bars towards less.",
+  4: "Step 4 — start from the average year (the intercept b, about 101% of normal) and add every push. That sum is the forecast.",
+  5: `Step 5 — the model's typical error on unseen years (s, about ±9 percentage points) sets the width of the bell curve. The shaded area below ${D.line}% is the chance of a drought.`,
+  6: "Step 6 — turn the numbers into IMD's rainfall category and a risk level, then compare with what really happened.",
+};
+
+$("code").innerHTML = CODE.map((l, i) => `<span id="L${i}">${l.replace(/</g, "&lt;")}</span>`).join("");
+$("steps").innerHTML = STEP_NAMES.map((n, i) => `<span class="step" id="S${i + 1}">${i + 1}. ${n}</span>`).join("");
+D.rows.slice().reverse().forEach(r => { const o = document.createElement("option"); o.value = r.Year; o.textContent = r.Year + (r.actual == null ? "" : ""); $("year").appendChild(o); });
+$("year").value = D.default_year;
+
+const tb = $("tbl").querySelector("tbody");
+const maxPush = Math.max(...D.rows.flatMap(r => F.map((f, j) => Math.abs(r.p.coef[j] * (r[f] - r.p.mean[j]) / r.p.std[j])))) || 1;
+let P = D.rows[D.rows.length - 1].p;
+function resetTable() {
+  tb.innerHTML = F.map((f, j) => `<tr id="R${j}"><td>${D.labels[j]}</td><td class="dim" id="x${j}">·</td><td class="dim" id="z${j}">·</td>
+    <td id="w${j}">${fmt(P.coef[j])}</td><td class="c"><div class="cbar" id="b${j}" style="left:50%;width:0"></div><span class="cval dim" id="c${j}">·</span></td></tr>`).join("");
+}
+function hl(step) {
+  document.querySelectorAll("pre span").forEach(s => s.classList.remove("on"));
+  (STEP_LINES[step] || []).forEach(i => $("L" + i).classList.add("on"));
+  for (let i = 1; i <= 6; i++) { const s = $("S" + i); s.classList.toggle("on", i === step); s.classList.toggle("done", i < step); }
+  if (STEP_TEXT[step]) $("explain").innerHTML = STEP_TEXT[step];
+}
+
+// rainfall gauge 60% .. 140%
+const G0 = D.region === "sik" ? 30 : 60, G1 = D.region === "sik" ? 170 : 140, pos = v => 100 * (Math.min(G1, Math.max(G0, v)) - G0) / (G1 - G0);
+function drawGauge() {
+  const zones = D.region === "sik" ? [[G0, 40, "#8f1f20"], [40, 80, "#c93a3b"], [80, 120, "#d7d7d7"], [120, 160, "#9dc8f7"], [160, G1, "#1757ac"]]
+    : [[G0, 90, "#c93a3b"], [90, 96, "#e8a2a1"], [96, 104, "#d7d7d7"], [104, 110, "#9dc8f7"], [110, G1, "#1757ac"]];
+  const ticks = D.region === "sik" ? [30, 40, 80, 100, 120, 160] : [60, 90, 96, 104, 110, 140];
+  $("gauge").innerHTML = zones.map(([a, b, c]) => `<div class="zone" style="left:${pos(a)}%;width:${pos(b) - pos(a)}%;background:${c}"></div>`).join("") +
+    ticks.map(t => `<div class="tick" style="left:${pos(t)}%">${t}%</div>`).join("") +
+    `<div class="actual" id="act"></div><div class="needle" id="needle" style="left:${pos(100)}%"><b id="nl"></b></div>`;
+}
+function drawBell(pred, sigma) {
+  const W = 360, H = 110, x0 = D.region === "sik" ? 20 : 50, x1 = D.region === "sik" ? 180 : 150, X = v => (v - x0) / (x1 - x0) * W, top = 12, base = 88;
+  const pdf = v => Math.exp(-0.5 * ((v - pred) / sigma) ** 2);
+  let path = "", fill = `M${X(x0)},${base}`;
+  for (let v = x0; v <= x1; v += 0.5) { const y = base - (base - top) * pdf(v); path += (v === x0 ? "M" : "L") + X(v) + "," + y; if (v <= D.line) fill += `L${X(v)},${y}`; }
+  fill += `L${X(D.line)},${base}Z`;
+  $("bell").innerHTML = `<path d="${fill}" fill="#dc3c3d" opacity=".28"/><path d="${path}" fill="none" stroke="#191919" stroke-width="2"/>
+    <line x1="0" x2="${W}" y1="${base}" y2="${base}" stroke="#c9d2de"/>
+    <line x1="${X(D.line)}" x2="${X(D.line)}" y1="${top - 6}" y2="${base}" stroke="#c93a3b" stroke-dasharray="4 3"/>
+    <text x="${X(D.line) - 4}" y="${top}" font-size="11" text-anchor="end" fill="#c93a3b">${D.line}% drought line</text>
+    <line x1="${X(pred)}" x2="${X(pred)}" y1="${top}" y2="${base}" stroke="#191919" stroke-width="1"/>
+    ${(D.region === "sik" ? [40, 80, 120, 160] : [60, 80, 100, 120, 140]).map(t => `<text x="${X(t)}" y="${base + 16}" font-size="11" text-anchor="middle" fill="#5b6470">${t}%</text>`).join("")}`;
+}
+
+async function run() {
+  $("go").disabled = true; resetTable(); drawGauge(); $("bell").innerHTML = ""; $("pred").textContent = "–"; $("risk").textContent = "–"; $("cat").textContent = "–"; $("verdict").textContent = "";
+  const r = D.rows.find(o => String(o.Year) === $("year").value); P = r.p; resetTable();
+  CODE[5] = `  rain ← ${P.intercept.toFixed(2)} + Σ push[j]            # step 4`; CODE[6] = `  risk ← Φ((${D.line} − rain) / ${P.sigma.toFixed(2)})          # step 5`;
+  $("code").innerHTML = CODE.map((l, i) => `<span id="L${i}">${l.replace(/</g, "&lt;")}</span>`).join("");
+  // 1 inputs
+  hl(1); for (let j = 0; j < N; j++) { $("x" + j).textContent = fmt(r[F[j]]); $("x" + j).classList.remove("dim"); await sleep(120); }
+  await sleep(700);
+  // 2 standardise
+  hl(2); const z = F.map((f, j) => (r[f] - P.mean[j]) / P.std[j]);
+  for (let j = 0; j < N; j++) { $("z" + j).textContent = fmt(z[j]); $("z" + j).classList.remove("dim"); $("R" + j).style.background = "#fffaf0"; await sleep(140); $("R" + j).style.background = ""; }
+  await sleep(600);
+  // 3 weigh
+  hl(3); const c = z.map((v, j) => P.coef[j] * v);
+  for (let j = 0; j < N; j++) { const w = 48 * Math.abs(c[j]) / maxPush, b = $("b" + j);
+    b.style.background = c[j] >= 0 ? "var(--wet)" : "var(--dry)"; b.style.opacity = .35; b.style.left = (c[j] >= 0 ? 50 : 50 - w) + "%"; b.style.width = w + "%";
+    $("c" + j).textContent = fmt(c[j]); $("c" + j).classList.remove("dim"); await sleep(160); }
+  await sleep(700);
+  // 4 add up
+  hl(4); const pred = P.intercept + c.reduce((a, b) => a + b, 0);
+  const t0 = performance.now(), dur = $("fast").checked ? 1 : 1200;
+  await new Promise(res => { (function tick(t) { const k = Math.min(1, (t - t0) / dur), v = P.intercept + (pred - P.intercept) * k;
+    $("pred").textContent = v.toFixed(1) + "%"; if (k < 1) requestAnimationFrame(tick); else res(); })(t0); });
+  $("needle").style.left = pos(pred) + "%"; $("nl").textContent = pred.toFixed(1) + "%";
+  await sleep(1300);
+  // 5 risk
+  hl(5); const risk = 100 * Phi((D.line - pred) / P.sigma); drawBell(pred, P.sigma); $("risk").textContent = risk.toFixed(0) + "%";
+  await sleep(1200);
+  // 6 classify
+  hl(6); const [cn, cc] = category(pred), lv = level(risk);
+  $("cat").innerHTML = `<span class="badge" style="background:${cc}">${cn}</span> <span class="badge" style="background:${LEVEL_COLOR[lv]}">${lv} risk</span>`;
+  if (r.actual != null) {
+    const [an] = category(r.actual); $("act").style.display = "block"; $("act").style.left = pos(r.actual) + "%";
+        $("verdict").innerHTML = `▼ Actual (IMD): <b>${r.actual.toFixed(1)}%</b> — ${an}. Forecast error: ${fmt(pred - r.actual, 1)} pts. ` +
+      (r.actual < D.line ? (risk >= 20 ? "The model raised a drought warning (risk ≥ 20%)." : "The model did not warn of this drought.") :
+       (risk >= 20 ? "The model warned of a drought that did not happen (false alarm)." : "No drought, and no warning — correct.")) +
+      (r.Year <= D.train_end ? ` <i>${r.Year} was left out when the weights were learned, so this is a fair test.</i>` : ` <i>The model was trained on 1951–${D.train_end} only, so this is a true forecast.</i>`);
+  }
+  $("go").disabled = false;
+}
+$("go").onclick = run;
+resetTable(); drawGauge(); hl(0);
+</script>
+</body>
+</html>
