@@ -380,16 +380,7 @@ def page_algorithm():
     lv = " · ".join(f"{pill(n, LEVEL_COLORS[n])} below {u}%" if u <= 100 else f"{pill(n, LEVEL_COLORS[n])} 35% and above" for u, n in M.RISK_LEVELS)
     st.markdown(f"**Risk level rule:** {lv}. A usual year carries about {R['base_rate']:.0f}% risk.", unsafe_allow_html=True)
 
-    section(2, "Inputs (feature engineering)")
-    formulas = {"ONI_MAM": "NOAA ONI for the Mar–Apr–May season", "Nino34_May": "Niño 3.4 anomaly in May",
-                "Nino34_MAM_Mean": "(Mar + Apr + May) ÷ 3", "Nino34_Feb_May_Tr": "May − Feb",
-                "DMI_May": "DMI in May", "DMI_MAM_Mean": "(Mar + Apr + May) ÷ 3", "DMI_Feb_May_Tr": "May − Feb",
-                "SOI_May": "SOI in May", "SOI_MAM_Mean": "(Mar + Apr + May) ÷ 3", "SOI_Feb_May_Tr": "May − Feb"}
-    st.dataframe(pd.DataFrame([[label(f), formulas[f], M.FEATURE_INFO[f][1], M.FEATURE_INFO[f][2]] for f in M.FEATURES],
-                              columns=["Input", "Formula", "Unit", "Why it matters"]), hide_index=True, width="stretch")
-    st.caption("Trends matter: a Pacific that is warming fast between February and May usually means an El Niño is building, which tends to weaken the monsoon.")
-
-    section(3, "Parameters learned from the data")
+    section(2, "Parameters learned from the data")
     p = pd.DataFrame({"Input": [label(f) for f in M.FEATURES], "μ (mean)": fm["mean"], "σ (spread)": fm["std"], "β (weight, % pts)": fm["coef"]})
     a, b = st.columns([1.15, 1])
     a.dataframe(p.style.format({"μ (mean)": "{:+.3f}", "σ (spread)": "{:.3f}", "β (weight, % pts)": "{:+.2f}"}), hide_index=True, width="stretch")
@@ -401,7 +392,7 @@ def page_algorithm():
     st.caption("Signals that move together (May value, spring mean, ONI) share their effect, so look at groups rather than single weights. "
                "The 'Explain a Year' page adds the pushes up by group.")
 
-    section(4, "Flowchart")
+    section(3, "Flowchart")
     st.graphviz_chart(f"""
     digraph F {{ bgcolor="transparent"; nodesep=0.35; ranksep=0.35;
       node [fontname="Helvetica", fontsize=12, style="rounded,filled", fillcolor="#ffffff", color="#c9d2de", shape=box, margin="0.15,0.06"];
@@ -421,7 +412,7 @@ def page_algorithm():
       s -> a -> q; q -> w [label="no"]; w -> a [constraint=false]; q -> b [label="yes", constraint=false]; b -> c -> d; d -> e [constraint=false]; e -> f -> g; }}
     """, width="stretch")
 
-    section(5, "Pseudocode")
+    section(4, "Pseudocode")
     st.code(f"""function train(years):                         # years = 1951 … 2025
     X ← 10 ocean inputs per year;  R ← rainfall % per year
     μ, σ ← mean and spread of each input column
@@ -439,21 +430,7 @@ function forecast(x, model):                   # x = this year's 10 inputs
 
 # Time: training O(n·k²), forecast O(k)  with n = 75 years, k = 10 inputs → instant""", language="python")
 
-    section(6, "Training and testing")
-    st.markdown("""
-- **Leave-one-year-out:** for each of the 75 years, the model is trained on the other 74 and asked to forecast the missing one. 75 fair tests, no year ever grades itself.
-- **Time split:** trained only on 1951–2010, then tested on 2011–2025, the way a forecaster would really use it.
-- **True forecast:** trained on 1951–2025 and tested on 2026, a year it had never seen.
-- **Why Ridge?** With only 75 monsoons, flexible models (Random Forest, XGBoost, neural networks) learn noise. Ridge's penalty α keeps the weights small. See *Model Comparison* for the evidence.""")
-    st.graphviz_chart("""
-    digraph L { rankdir=LR; bgcolor="transparent"; node [shape=box, style="filled", fontname="Helvetica", fontsize=10, color="#ffffff", width=0.5];
-      t1 [label="1951", fillcolor="#cfe1f8"]; t2 [label="1952", fillcolor="#cfe1f8"]; t3 [label="…", fillcolor="#cfe1f8"];
-      h [label="held-out\\nyear", fillcolor="#c93a3b", fontcolor="#ffffff"]; t4 [label="…", fillcolor="#cfe1f8"]; t5 [label="2025", fillcolor="#cfe1f8"];
-      t1 -> t2 -> t3 -> h -> t4 -> t5 [style=invis]; }
-    """, width="content")
-    st.caption("Blue = training years, red = the year being forecast. Repeat for every year.")
-
-    section(7, "Run it live")
+    section(5, "Run it live")
     st.markdown("Pick a year and watch each step of the algorithm execute. For every past year the weights are learned **without** that year, "
                 "so each run is a fair test.")
     params = {int(k): v for k, v in R["loo_params"].items()}
@@ -471,13 +448,6 @@ function forecast(x, model):                   # x = this year's 10 inputs
     else:  # older Streamlit
         import streamlit.components.v1 as components
         components.html(html, height=800, scrolling=True)
-
-    section(8, "Limitations")
-    st.markdown(f"""
-- **Modest skill.** On unseen years the forecast error is about ±{fm['sigma']:.0f} percentage points, and the correlation with reality is r ≈ {R['scores'][M.MAIN_MODEL]['Correlation r']}. It beats "always normal", but the monsoon also depends on things not in this model (Eurasian snow, Atlantic, intra-seasonal weather).
-- **The Indian Ocean often decides late.** In 1997 a strong positive IOD developed from July and rescued the monsoon despite a huge El Niño; at the end of May it was not yet visible, so the model expected a drought.
-- **75 data points.** Small samples make complex models unreliable, which is why a simple linear model is used.
-- **Drought risk is a probability.** A 48% risk means "about one in two", not "certain".""")
 
 
 def scenario_values(name):
