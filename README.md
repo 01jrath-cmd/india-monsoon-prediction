@@ -2,7 +2,7 @@
 
 Forecasting India's June–September monsoon rainfall from Pacific and Indian Ocean signals observed by the **end of May**, using 76 years of official data (1951–2026).
 
-**Live website:** Overview · Dataset Explorer · Algorithm (model, flowchart, pseudocode, run it live) · What-if Predictor · Database
+**Live website:** Overview · What-if Predictor · Algorithm (model, flowchart, pseudocode, run it live) · Dataset Explorer · Database
 
 ## Database
 
