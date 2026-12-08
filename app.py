@@ -1,6 +1,6 @@
 """India's Monsoon Rainfall Prediction - Streamlit website.
 
-Pages: Overview, Database, Dataset Explorer, Algorithm, What-if Predictor.
+Pages: Overview, Dataset Explorer, Algorithm, What-if Predictor, Database.
 Data: NOAA (ocean signals) + IMD (rainfall), 1951-2026. Built from build_data.py / build_results.py.
 """
 import json
@@ -177,10 +177,10 @@ def page_home():
     if "sik" in RES:
         st.caption("Use the **Region** switch in the sidebar to repeat every test for South Interior Karnataka — a much harder region to forecast.")
     st.subheader("Explore the project")
-    links = [(page_database, "Every data source, with links and downloads"),
-             (page_explorer, "Filter and chart all 76 monsoons"),
+    links = [(page_explorer, "Filter and chart all 76 monsoons"),
              (page_algorithm, "Model, flowchart, pseudocode, run it live"),
-             (page_whatif, "Move the ocean sliders, see the forecast")]
+             (page_whatif, "Move the ocean sliders, see the forecast"),
+             (page_database, "Every data source, with links and downloads")]
     cols = st.columns(len(links))
     for col, (pg, desc) in zip(cols, links):
         with col.container(border=True):
@@ -533,8 +533,8 @@ PAGES = {
     page_algorithm: st.Page(page_algorithm, title="Algorithm", icon="🧮", url_path="algorithm"),
     page_whatif: st.Page(page_whatif, title="What-if Predictor", icon="🎛️", url_path="what-if"),
 }
-nav = st.navigation([PAGES[page_home], PAGES[page_database], PAGES[page_explorer], PAGES[page_algorithm],
-                     PAGES[page_whatif]])
+nav = st.navigation([PAGES[page_home], PAGES[page_explorer], PAGES[page_algorithm], PAGES[page_whatif],
+                     PAGES[page_database]])
 with st.sidebar:
     if "region" not in st.session_state:
         st.session_state.region = "india"
