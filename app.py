@@ -514,17 +514,6 @@ def page_whatif():
                                                    dict(range=[20, 35], color="#fde6b0"), dict(range=[35, 100], color="#f6c6c6")])))
     g.plotly_chart(style(fig, 200, False).update_layout(margin=dict(t=20, b=0, l=35, r=35), title=None), width="stretch")
 
-    st.subheader("Where the forecast comes from")
-    contrib = pd.Series(e["contrib"], index=[label(f) for f in M.FEATURES])
-    wf = go.Figure(go.Waterfall(orientation="v", measure=["absolute"] + ["relative"] * len(contrib) + ["total"],
-                                x=["Average year"] + list(contrib.index) + ["Forecast"], y=[mm.intercept] + list(contrib.values) + [0],
-                                increasing=dict(marker=dict(color=WET)), decreasing=dict(marker=dict(color=DRY)),
-                                totals=dict(marker=dict(color=INK)), connector=dict(line=dict(color="#c9d2de")),
-                                texttemplate="%{delta:+.1f}", textposition="outside", hovertemplate="%{x}: %{y:+.2f}<extra></extra>"))
-    wf.add_hline(y=c["line"], line=dict(color=DRY, dash="dash", width=1))
-    st.plotly_chart(style(wf, 430, False).update_layout(yaxis_title="% of normal", yaxis_range=[min(70, e["pred"] - 8), max(115, e["pred"] + 8)]), width="stretch")
-    st.caption("Blue steps push towards more rain, red towards less. Start: the average training year. End: the forecast.")
-
     st.subheader("Most similar real years")
     hist = DF[(DF.Year <= 2026) & DF[c["target"]].notna()].copy()
     Z = (hist[M.FEATURES].values - mm.mean) / mm.std
