@@ -146,7 +146,7 @@ def page_home():
                 'using 76 years of official NOAA and IMD data (1951–2026).</p></div>', unsafe_allow_html=True)
     R = RES["india"]
     f = R["forecast_2026"]
-    st.subheader("The 2026 test: a real forecast for a year the model never saw")
+    st.subheader("The 2026 test: a real forecast for the year")
     c1, c2, c3, c4 = st.columns(4)
     kpi(c1, "Our 2026 forecast", f"{f['pred']}%", category(f["pred"], "india"), delta_color="off",
               help="Model trained only on 1951–2025, then given the end-of-May 2026 ocean readings.")
