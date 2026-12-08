@@ -1,6 +1,6 @@
 """India's Monsoon Rainfall Prediction - Streamlit website.
 
-Pages: Overview, Database, Dataset Explorer, Algorithm, What-if Predictor, Explain a Year.
+Pages: Overview, Database, Dataset Explorer, Algorithm, What-if Predictor.
 Data: NOAA (ocean signals) + IMD (rainfall), 1951-2026. Built from build_data.py / build_results.py.
 """
 import json
@@ -180,11 +180,10 @@ def page_home():
     links = [(page_database, "Every data source, with links and downloads"),
              (page_explorer, "Filter and chart all 76 monsoons"),
              (page_algorithm, "Model, flowchart, pseudocode, run it live"),
-             (page_whatif, "Move the ocean sliders, see the forecast"),
-             (page_explain, "SHAP: why the model said what it said")]
-    cols = st.columns(3)
-    for i, (pg, desc) in enumerate(links):
-        with cols[i % 3].container(border=True):
+             (page_whatif, "Move the ocean sliders, see the forecast")]
+    cols = st.columns(len(links))
+    for col, (pg, desc) in zip(cols, links):
+        with col.container(border=True):
             st.page_link(PAGES[pg])
             st.caption(desc)
 
@@ -388,8 +387,7 @@ def page_algorithm():
     fig = go.Figure(go.Bar(x=np.array(fm["coef"])[order], y=[label(M.FEATURES[i]) for i in order], orientation="h",
                            marker_color=[WET if fm["coef"][i] > 0 else DRY for i in order], hovertemplate="%{y}: β = %{x:+.2f}<extra></extra>"))
     b.plotly_chart(style(fig, 380, False).update_layout(title="Weights β (per 1 standard deviation)", xaxis_title="% points of rainfall"), width="stretch")
-    st.caption("Signals that move together (May value, spring mean, ONI) share their effect, so look at groups rather than single weights. "
-               "The 'Explain a Year' page adds the pushes up by group.")
+    st.caption("Signals that move together (May value, spring mean, ONI) share their effect, so look at groups rather than single weights.")
 
     section(3, "Flowchart")
     st.graphviz_chart(f"""
@@ -527,89 +525,6 @@ def page_whatif():
     st.caption("Years whose ten standardised ocean signals are closest to your settings. Their real outcomes show how much the monsoon can vary for similar oceans.")
 
 
-@st.cache_data(show_spinner="Computing SHAP values…")
-def shap_for(key, year, which):
-    import shap
-    c = region_cfg(key)
-    train = DF[(DF.Year <= 2025) & (DF.Year != year) & DF[c["target"]].notna()]
-    row = DF[DF.Year == year]
-    if which == "Ridge (main model)":
-        mm = M.MainModel(train, c["target"], c["line"])
-        Ztr = (train[M.FEATURES].values - mm.mean) / mm.std
-        z = (row[M.FEATURES].values - mm.mean) / mm.std
-        ex = shap.LinearExplainer(mm.pipe[-1], Ztr)
-        sv = ex.shap_values(z)[0]
-        base, pred = float(np.ravel(ex.expected_value)[0]), float(mm.pipe.predict(row[M.FEATURES].values)[0])
-    else:
-        rf = M.make_regressors()["Random Forest"][1].fit(train[M.FEATURES].values, train[c["target"]].values)
-        ex = shap.TreeExplainer(rf)
-        sv = ex.shap_values(row[M.FEATURES].values)[0]
-        base, pred = float(np.ravel(ex.expected_value)[0]), float(rf.predict(row[M.FEATURES].values)[0])
-    return [float(v) for v in sv], base, pred
-
-
-def page_explain():
-    c = region_cfg(st.session_state.region)
-    st.title("🔍 Explain a Year (SHAP)")
-    sik_warning(c)
-    st.markdown("**SHAP values** split a forecast into one push per ocean signal: *forecast = average year + Σ pushes*. "
-                "The model is retrained **without** the chosen year, so this is what it would really have said.")
-    years = [int(y) for y in DF[(DF[c["target"]].notna()) | (DF.Year == 2026)].Year][::-1]
-    a, b, d = st.columns([1, 1, 1.4])
-    year = a.selectbox("Year", years, index=years.index(2026))
-    which = b.radio("Model", ["Ridge (main model)", "Random Forest"], horizontal=True)
-    compare = d.selectbox("Compare with (optional)", ["—"] + [y for y in years if y != year], index=([y for y in years if y != year].index(1997) + 1) if year != 1997 else 0)
-    sv, base, pred = shap_for(c["key"], year, which)
-    act = DF.loc[DF.Year == year, c["target"]].iloc[0]
-    k1, k2, k3 = st.columns(3)
-    kpi(k1, "Average year (base value)", f"{base:.1f}%")
-    kpi(k2, "Forecast", f"{pred:.1f}%", f"{pred - base:+.1f} from all pushes", delta_color="off")
-    kpi(k3, "Actual (IMD)", "–" if pd.isna(act) else f"{act:.1f}%", "" if pd.isna(act) else category(act, c["key"]), delta_color="off")
-
-    s = pd.Series(sv, index=[label(f) for f in M.FEATURES])
-    s = s.reindex(s.abs().sort_values().index)
-    fig = go.Figure(go.Bar(x=s.values, y=s.index, orientation="h", marker_color=[WET if v > 0 else DRY for v in s.values],
-                           text=[f"{v:+.1f}" for v in s.values], textposition="outside", hovertemplate="%{y}: %{x:+.2f} pts<extra></extra>"))
-    st.plotly_chart(style(fig, 400, False).update_layout(title=f"{year}: push of each ocean signal on the forecast ({which})", xaxis_title="% points of rainfall"), width="stretch")
-    top = s.reindex(s.abs().sort_values(ascending=False).index)
-    up, down = top[top > 0], top[top < 0]
-    st.markdown(f"**In words:** the model started from {base:.1f}%. "
-                + (f"The biggest push **down** was *{down.index[0]}* ({down.iloc[0]:+.1f} pts). " if len(down) else "")
-                + (f"The biggest push **up** was *{up.index[0]}* ({up.iloc[0]:+.1f} pts). " if len(up) else "")
-                + f"Together they give {pred:.1f}%.")
-
-    def grouped(vals):
-        m = dict(zip(M.FEATURES, vals))
-        return pd.Series({g: sum(m[f] for f in fs) for g, fs in M.GROUPS.items()})
-    g1 = grouped(sv)
-    fig = go.Figure()
-    fig.add_trace(go.Bar(y=list(g1.index), x=g1.values, orientation="h", name=str(year), marker_color=WET,
-                         text=[f"{v:+.1f}" for v in g1.values], textposition="outside"))
-    if compare != "—":
-        sv2, base2, pred2 = shap_for(c["key"], int(compare), which)
-        g2 = grouped(sv2)
-        fig.add_trace(go.Bar(y=list(g2.index), x=g2.values, orientation="h", name=str(compare), marker_color=ORANGE,
-                             text=[f"{v:+.1f}" for v in g2.values], textposition="outside"))
-        act2 = DF.loc[DF.Year == int(compare), c["target"]].iloc[0]
-        st.caption(f"{compare}: forecast {pred2:.1f}% · actual {'–' if pd.isna(act2) else f'{act2:.1f}%'}")
-    fig.add_vline(x=0, line=dict(color=INK2, width=1))
-    st.plotly_chart(style(fig, 330).update_layout(barmode="group", title="Pushes added up by ocean group", xaxis_title="% points of rainfall"), width="stretch")
-    if {year, compare} == {1997, 2026} or {year, compare} == {"1997", 2026}:
-        st.markdown('<div class="note">1997 and 2026 both had a strengthening El Niño at the end of May, and the model saw both as risky. '
-                    'In 1997 a strong positive Indian Ocean Dipole developed from July and kept rainfall normal; in 2026 it did not arrive in time. '
-                    'This late-season IOD is the main thing an end-of-May forecast cannot see.</div>', unsafe_allow_html=True)
-
-    st.subheader("Which signals matter most overall?")
-    imp = {}
-    for y in [y for y in years if y <= 2025][::5][:15]:
-        v, _, _ = shap_for(c["key"], y, which)
-        for f, val in zip(M.FEATURES, v):
-            imp.setdefault(label(f), []).append(abs(val))
-    imp = pd.Series({k: np.mean(v) for k, v in imp.items()}).sort_values()
-    fig = go.Figure(go.Bar(x=imp.values, y=imp.index, orientation="h", marker_color=WET, hovertemplate="%{y}: %{x:.2f}<extra></extra>"))
-    st.plotly_chart(style(fig, 360, False).update_layout(title="Average size of each push (mean |SHAP|, sample of 15 years)", xaxis_title="% points"), width="stretch")
-
-
 # ============================================================================= navigation
 PAGES = {
     page_home: st.Page(page_home, title="Overview", icon="🏠", default=True, url_path="overview"),
@@ -617,10 +532,9 @@ PAGES = {
     page_explorer: st.Page(page_explorer, title="Dataset Explorer", icon="📊", url_path="explorer"),
     page_algorithm: st.Page(page_algorithm, title="Algorithm", icon="🧮", url_path="algorithm"),
     page_whatif: st.Page(page_whatif, title="What-if Predictor", icon="🎛️", url_path="what-if"),
-    page_explain: st.Page(page_explain, title="Explain a Year", icon="🔍", url_path="explain"),
 }
 nav = st.navigation([PAGES[page_home], PAGES[page_database], PAGES[page_explorer], PAGES[page_algorithm],
-                     PAGES[page_whatif], PAGES[page_explain]])
+                     PAGES[page_whatif]])
 with st.sidebar:
     if "region" not in st.session_state:
         st.session_state.region = "india"

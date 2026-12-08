@@ -4,5 +4,4 @@ numpy
 scipy
 scikit-learn
 xgboost
-shap
 plotly
