@@ -44,6 +44,22 @@ st.markdown("""
   .note {background: #f4f7fb; border-left: 4px solid #257de0; padding: 10px 14px; border-radius: 6px; font-size: .95rem;}
   .timeline {display:flex; gap:4px; margin: 6px 0 4px;}
   .timeline div {flex:1; text-align:center; padding: 8px 2px; border-radius: 6px; font-size: .85rem; font-weight: 600;}
+  /* Page background "Pastel Rainbow": light fluoro blue, orange, blush pink, purple tints, yellow and green */
+  [data-testid="stApp"] {
+      background:
+          radial-gradient(circle at 8% 10%, rgba(125,222,255,0.74) 0%, transparent 38%),
+          radial-gradient(circle at 92% 8%, rgba(255,183,120,0.61) 0%, transparent 36%),
+          radial-gradient(circle at 55% 30%, rgba(206,170,255,0.41) 0%, transparent 30%),
+          radial-gradient(circle at 12% 72%, rgba(255,192,210,0.68) 0%, transparent 38%),
+          radial-gradient(circle at 88% 70%, rgba(170,236,170,0.61) 0%, transparent 38%),
+          radial-gradient(circle at 50% 98%, rgba(255,236,140,0.68) 0%, transparent 40%),
+          radial-gradient(circle at 35% 50%, rgba(220,190,255,0.3) 0%, transparent 22%),
+          #FFFDF8 !important;
+      background-attachment: fixed !important;
+  }
+  [data-testid="stMain"], [data-testid="stHeader"] { background: transparent !important; }
+  [data-testid="stSidebar"] { background: rgba(255,255,255,0.45) !important; backdrop-filter: blur(6px); }
+  .card { background: rgba(255,255,255,0.85); }
 </style>
 """, unsafe_allow_html=True)
 
@@ -84,6 +100,7 @@ def main_model(key):
 
 def style(fig, h=380, legend=True):
     fig.update_layout(template="plotly_white", height=h, margin=dict(l=10, r=10, t=80 if legend else 45, b=10),
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(255,255,255,0.72)",
                       font=dict(family="Source Sans Pro, system-ui, sans-serif", size=13, color=INK),
                       hoverlabel=dict(bgcolor="#fff", font_size=13), showlegend=legend,
                       legend=dict(orientation="h", yanchor="bottom", y=1.01, x=0), title=dict(y=0.97, yanchor="top", x=0.01))
