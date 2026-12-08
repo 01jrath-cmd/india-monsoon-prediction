@@ -1,6 +1,6 @@
 """India's Monsoon Rainfall Prediction - Streamlit website.
 
-Pages: Overview, Database, Dataset Explorer, Algorithm, What-if Predictor, Model Comparison, Explain a Year.
+Pages: Overview, Database, Dataset Explorer, Algorithm, What-if Predictor, Explain a Year.
 Data: NOAA (ocean signals) + IMD (rainfall), 1951-2026. Built from build_data.py / build_results.py.
 """
 import json
@@ -181,7 +181,6 @@ def page_home():
              (page_explorer, "Filter and chart all 76 monsoons"),
              (page_algorithm, "Model, flowchart, pseudocode, run it live"),
              (page_whatif, "Move the ocean sliders, see the forecast"),
-             (page_compare, "Six models tested year by year"),
              (page_explain, "SHAP: why the model said what it said")]
     cols = st.columns(3)
     for i, (pg, desc) in enumerate(links):
@@ -528,115 +527,6 @@ def page_whatif():
     st.caption("Years whose ten standardised ocean signals are closest to your settings. Their real outcomes show how much the monsoon can vary for similar oceans.")
 
 
-def page_compare():
-    c = region_cfg(st.session_state.region)
-    R = RES[c["key"]]
-    st.title("🏆 Model Comparison")
-    sik_warning(c)
-    st.markdown(f"Six models, each tested **year by year on monsoons it never saw** (leave-one-year-out, {R['years'][0]}–{R['years'][-1]}). "
-                f"Target: {c['name']} rainfall.")
-    sc = pd.DataFrame(R["scores"]).T
-    sc.index.name = "Model"
-    sc = sc.reset_index()
-    sc["Right direction (%)"] = sc["Right direction (%)"].map(lambda v: "–" if v is None or pd.isna(v) else f"{v:.0f}")
-    st.dataframe(sc.style.apply(lambda r: ["background-color: #e6f0fc; font-weight: 600" if r.Model == M.MAIN_MODEL else ""] * len(r), axis=1)
-                 .format({"RMSE (% pts)": "{:.2f}", "MAE (% pts)": "{:.2f}", "Correlation r": "{:.2f}", "Skill vs climatology (%)": "{:+.1f}",
-                          }),
-                 hide_index=True, width="stretch")
-    with st.expander("What do these columns mean?"):
-        st.markdown("""
-- **RMSE / MAE:** typical size of the forecast error in percentage points (lower is better).
-- **Correlation r:** do forecasts go up and down with reality? 0 = no relation, 1 = perfect.
-- **Skill vs climatology:** improvement over always saying "100%, normal". Negative = worse than doing nothing.
-- **Right direction:** how often the forecast was on the correct side of 100% (wetter or drier than normal).
-- **Droughts caught:** deficient years where the forecast itself was below the deficient line.""")
-    a, b = st.columns(2)
-    order = sc.sort_values("RMSE (% pts)", ascending=False)
-    fig = go.Figure(go.Bar(x=order["RMSE (% pts)"], y=order.Model, orientation="h",
-                           marker_color=[WET if m == M.MAIN_MODEL else "#b8c2cf" for m in order.Model],
-                           text=[f"{v:.2f}" for v in order["RMSE (% pts)"]], textposition="outside", hovertemplate="%{y}: %{x:.2f}<extra></extra>"))
-    fig.add_vline(x=R["scores"]["Climatology (always 100%)"]["RMSE (% pts)"], line=dict(color=INK2, dash="dot"),
-                  annotation_text="always 'normal'", annotation_position="top")
-    a.plotly_chart(style(fig, 340, False).update_layout(title="Forecast error (RMSE, lower = better)", xaxis_title="% points"), width="stretch")
-    f26 = R["forecast_2026"]
-    om = pd.Series(f26["other_models"])
-    fig = go.Figure(go.Bar(x=om.values, y=om.index, orientation="h", marker_color=[WET if m == M.MAIN_MODEL else "#b8c2cf" for m in om.index],
-                           text=[f"{v:.1f}%" for v in om.values], textposition="outside", hovertemplate="%{y}: %{x:.1f}%<extra></extra>"))
-    if f26["actual"] is not None:
-        fig.add_vline(x=f26["actual"], line=dict(color=DRY, width=2), annotation_text=f"actual {f26['actual']}%", annotation_position="top")
-    b.plotly_chart(style(fig, 340, False).update_layout(title="2026 forecast by each model (trained on 1951–2025)", xaxis_title="% of normal",
-                                                        xaxis_range=[min(om.min(), f26["actual"] or 100) - 8, max(om.max(), 100) + 6]), width="stretch")
-
-    st.subheader("Forecast vs reality, year by year")
-    pick = st.multiselect("Models to draw", list(R["loocv_pred"].keys()), default=[M.MAIN_MODEL], max_selections=3)
-    fig = go.Figure(go.Scatter(x=R["years"], y=R["actual"], mode="lines+markers", name="Actual (IMD)", line=dict(color=INK, width=2), marker=dict(size=5)))
-    for col, m in zip([WET, ORANGE, "#00b894"], pick):
-        fig.add_trace(go.Scatter(x=R["years"], y=R["loocv_pred"][m], mode="lines", name=m, line=dict(color=col, width=2)))
-    fig.add_hline(y=c["line"], line=dict(color=DRY, dash="dash", width=1))
-    st.plotly_chart(style(fig, 380).update_layout(yaxis_title=c["unit"]), width="stretch")
-
-    st.subheader("Drought warnings")
-    st.markdown(f"A deficient monsoon happens in about **{R['base_rate']:.0f}%** of years. Which method warns best?")
-    w = pd.DataFrame(R["warning_scores"]).T.reset_index().rename(columns={"index": "Method"})
-    st.dataframe(w[["Method", "Warning rule", "Droughts caught (hit rate)", "False alarms", "Accuracy (%)", "ROC AUC", "Brier score (lower = better)"]],
-                 hide_index=True, width="stretch")
-    st.caption("ROC AUC: 0.5 = no better than chance, 1 = perfect ranking of drought years. Brier score: accuracy of the probabilities themselves; "
-               "only the main model beats the plain base rate.")
-    rel = pd.DataFrame(R["reliability"])
-    a, b = st.columns([1, 1.2])
-    a.dataframe(rel, hide_index=True, width="stretch")
-    fig = go.Figure(go.Bar(x=rel["Risk level"], y=[int(s[:-1]) if s != "–" else 0 for s in rel["Drought rate"]],
-                           marker_color=[LEVEL_COLORS[n] for n in rel["Risk level"]], text=rel["Drought rate"], textposition="outside",
-                           customdata=rel["Years"], hovertemplate="%{x}: %{y}% of %{customdata} years were deficient<extra></extra>"))
-    fig.add_hline(y=R["base_rate"], line=dict(color=INK2, dash="dot"), annotation_text="usual rate")
-    b.plotly_chart(style(fig, 280, False).update_layout(title="When the model said…, droughts actually happened in…", yaxis_title="% of years", yaxis_range=[0, 60]), width="stretch")
-
-    st.subheader("Time-split test: trained on 1951–2010, tested on 2011–2025")
-    ts = R["time_split"]
-    tsd = pd.DataFrame({m: {k: v for k, v in s.items() if k != "pred"} for m, s in ts.items() if not m.startswith("_")}).T
-    tsd.index.name = "Model"
-    st.dataframe(tsd.reset_index().style.format({"RMSE (% pts)": "{:.2f}", "Correlation r": "{:.2f}"}), hide_index=True, width="stretch")
-    st.caption("Only 15 test years, so this ranking is much noisier than the 75-year test above.")
-
-    st.subheader("El Niño monsoons")
-    el = DF[(DF.ENSO_During_Monsoon == "El Niño") & DF[c["target"]].notna()]
-    yrs = R["years"]
-    rows = []
-    for _, r in el.iterrows():
-        y = int(r.Year)
-        if y in yrs:
-            i = yrs.index(y)
-            pr, rk, enso = R["main_pred"][i], R["main_risk"][i], R["loocv_pred"]["ENSO-only linear"][i]
-        elif y == 2026:
-            pr, rk, enso = f26["pred"], f26["risk"], f26["other_models"]["ENSO-only linear"]
-        else:
-            continue
-        act = float(r[c["target"]])
-        drought = act < c["line"]
-        verdict = ("✅ warned" if rk >= 20 else "❌ missed") if drought else ("⚠️ false alarm" if rk >= 20 else "✅ no drought, no warning")
-        rows.append([y, r.ONI_JAS, r.Nino34_May, r.DMI_May, act, enso, pr, rk, verdict])
-    t = pd.DataFrame(rows, columns=["Year", "Jul–Sep ONI", "May Niño 3.4", "May IOD", "Actual %", "ENSO-only forecast %", "Main model forecast %", "Drought risk %", "Verdict"])
-    st.dataframe(t.style.format({"Jul–Sep ONI": "{:+.2f}", "May Niño 3.4": "{:+.2f}", "May IOD": "{:+.2f}", "Actual %": "{:.1f}",
-                                 "ENSO-only forecast %": "{:.1f}", "Main model forecast %": "{:.1f}", "Drought risk %": "{:.0f}"}),
-                 hide_index=True, width="stretch")
-    st.caption("Every forecast here was made with that year left out of training (2026: trained on 1951–2025). "
-               "El Niño label from July–September ONI, known only after the season.")
-
-    st.subheader("What we learned")
-    best = sc.sort_values("RMSE (% pts)").iloc[0].Model
-    tsb = min((m for m in ts if not m.startswith("_")), key=lambda m: ts[m]["RMSE (% pts)"])
-    st.markdown(f"""
-- **Over all 75 years, the simple model is the most reliable.** {best} has the lowest leave-one-year-out error. Random Forest, XGBoost and the neural network barely beat "always normal" over the full record. With so few monsoons, flexible models tend to memorise noise.
-- **But the short 2011–2025 test tells a different story.** There, {tsb} did best and Ridge was mid-table. Fifteen years is too few to separate the models with confidence, so we chose the model by the longer test, and we report both.
-- **Using several ocean signals helps over the long record.** Ridge with Indian Ocean and air-pressure signals beats the El Niño-only model over 75 years, though not in the last 15.
-- **Risk is more useful than a single number.** When the model said "Elevated", droughts happened {R['reliability'][2]['Drought rate']} of the time, against about {R['base_rate']:.0f}% normally.
-- **2026, the true test:** Ridge forecast {f26['pred']}% (actual {f26['actual']}%), the closest of the six models.""" if c["key"] == "india" else f"""
-- **No skill for this region.** {best} has the lowest leave-one-year-out error: none of the ocean-based models beats saying "normal" every year.
-- **Why?** South Interior Karnataka gets rain from both the monsoon and local systems, and its year-to-year swings (±18 points) are about twice as large as India's. End-of-May Pacific and Indian Ocean signals explain little of that.
-- **2026:** the model gave {f26['pred']}% with a {f26['risk']:.0f}% deficit risk ("{f26['level']}"); the real value was {f26['actual']}%. It sensed danger but badly underestimated the drought.
-- **Lesson for the project:** a model that works for all-India rainfall does not automatically work for one region. Regional forecasts need regional inputs (local winds, soil moisture, the Western Ghats).""")
-
-
 @st.cache_data(show_spinner="Computing SHAP values…")
 def shap_for(key, year, which):
     import shap
@@ -727,11 +617,10 @@ PAGES = {
     page_explorer: st.Page(page_explorer, title="Dataset Explorer", icon="📊", url_path="explorer"),
     page_algorithm: st.Page(page_algorithm, title="Algorithm", icon="🧮", url_path="algorithm"),
     page_whatif: st.Page(page_whatif, title="What-if Predictor", icon="🎛️", url_path="what-if"),
-    page_compare: st.Page(page_compare, title="Model Comparison", icon="🏆", url_path="comparison"),
     page_explain: st.Page(page_explain, title="Explain a Year", icon="🔍", url_path="explain"),
 }
 nav = st.navigation([PAGES[page_home], PAGES[page_database], PAGES[page_explorer], PAGES[page_algorithm],
-                     PAGES[page_whatif], PAGES[page_compare], PAGES[page_explain]])
+                     PAGES[page_whatif], PAGES[page_explain]])
 with st.sidebar:
     if "region" not in st.session_state:
         st.session_state.region = "india"
