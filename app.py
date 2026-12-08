@@ -771,8 +771,8 @@ PAGES = {
     page_compare: st.Page(page_compare, title="Model Comparison", icon="🏆", url_path="comparison"),
     page_explain: st.Page(page_explain, title="Explain a Year", icon="🔍", url_path="explain"),
 }
-nav = st.navigation({"Project": [PAGES[page_home], PAGES[page_database], PAGES[page_explorer]],
-                     "Model": [PAGES[page_algorithm], PAGES[page_whatif], PAGES[page_compare], PAGES[page_explain]]})
+nav = st.navigation([PAGES[page_home], PAGES[page_database], PAGES[page_explorer], PAGES[page_algorithm],
+                     PAGES[page_whatif], PAGES[page_compare], PAGES[page_explain]])
 with st.sidebar:
     if "region" not in st.session_state:
         st.session_state.region = "india"
